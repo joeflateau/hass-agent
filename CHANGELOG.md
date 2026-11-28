@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Lock Screen also terminates same-user Spotify on that Mac, with verified
+  bundle metadata and PID identity, bounded SIGTERM/SIGKILL escalation, and
+  no AppleScript or Accessibility permission. Absent Spotify is a no-op.
 - Replaced the Bun runtime with a pinned Node.js 26.7.0 Single Executable
   Application while preserving the native `SACLockScreenImmediate` lock call
   through Node's built-in FFI.

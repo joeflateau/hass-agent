@@ -78,6 +78,9 @@ Command buttons publish exact allowlisted IDs to
 `hass-agent/{device_id}/command`; the agent does not execute arbitrary MQTT
 payloads. Lock Screen calls macOS's native lock function through
 `login.framework` and does not require AppleScript or Accessibility permission.
+Before locking, it terminates same-user Spotify on that Mac (not just playback)
+as well as the existing League game cleanup. Spotify's bundle and PID identity
+are verified before signaling; absent Spotify does not prevent locking.
 
 ## Installation
 
