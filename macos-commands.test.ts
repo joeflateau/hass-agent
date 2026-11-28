@@ -38,22 +38,28 @@ describe("createMacOSCommands", () => {
     expect(runner).not.toHaveBeenCalled();
   });
 
-  it("terminates League before releasing capture and locking", async () => {
+  it("terminates Spotify and League before releasing capture and locking", async () => {
     const runner = vi.fn(async () => {});
     const releaseDisplayCapture = vi.fn(async (requestRelease) => {
       await requestRelease();
     });
     const nativeScreenLocker = vi.fn(() => {});
     const terminateLeagueProcesses = vi.fn(async () => {});
+    const terminateSpotify = vi.fn(async () => {});
 
     await lockScreen(
       runner,
       releaseDisplayCapture,
       nativeScreenLocker,
-      terminateLeagueProcesses
+      terminateLeagueProcesses,
+      terminateSpotify
     );
 
     expect(terminateLeagueProcesses).toHaveBeenCalledTimes(1);
+    expect(terminateSpotify).toHaveBeenCalledTimes(1);
+    expect(terminateSpotify.mock.invocationCallOrder[0]).toBeLessThan(
+      terminateLeagueProcesses.mock.invocationCallOrder[0]!
+    );
     expect(releaseDisplayCapture).toHaveBeenCalledWith(
       expect.any(Function),
       { requestDescription: "activating Finder" }
@@ -87,7 +93,8 @@ describe("createMacOSCommands", () => {
           () => false
         ),
       nativeScreenLocker,
-      terminateLeagueProcesses
+      terminateLeagueProcesses,
+      async () => {}
     );
 
     expect(terminateLeagueProcesses).toHaveBeenCalledTimes(1);
@@ -108,7 +115,8 @@ describe("createMacOSCommands", () => {
         runner,
         releaseDisplayCapture,
         nativeScreenLocker,
-        terminateLeagueProcesses
+        terminateLeagueProcesses,
+        async () => {}
       )
     ).rejects.toThrow("League game process remained alive after SIGKILL");
 
@@ -130,13 +138,26 @@ describe("createMacOSCommands", () => {
         runner,
         releaseDisplayCapture,
         nativeScreenLocker,
-        terminateLeagueProcesses
+        terminateLeagueProcesses,
+        async () => {}
       )
     ).rejects.toThrow("Display remained captured");
 
     expect(terminateLeagueProcesses).toHaveBeenCalledTimes(1);
     expect(runner).not.toHaveBeenCalled();
     expect(nativeScreenLocker).not.toHaveBeenCalled();
+  });
+
+  it("does not report a successful lock if Spotify cannot be terminated", async () => {
+    const nativeLock = vi.fn();
+    const league = vi.fn(async () => {});
+    const release = vi.fn(async () => {});
+    await expect(lockScreen(vi.fn(), release, nativeLock, league, async () => {
+      throw new Error("Spotify remained alive");
+    })).rejects.toThrow("Spotify remained alive");
+    expect(nativeLock).not.toHaveBeenCalled();
+    expect(league).not.toHaveBeenCalled();
+    expect(release).not.toHaveBeenCalled();
   });
 
   it("sleeps the display with pmset", async () => {

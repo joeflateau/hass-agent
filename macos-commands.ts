@@ -16,6 +16,7 @@ import {
 } from "./macos-display-capture.ts";
 import {
   terminateLeagueGameProcesses,
+  terminateSpotifyProcesses,
 } from "./macos-league-process.ts";
 
 export const RETIRED_MACOS_COMMAND_IDS = ["start_screensaver"] as const;
@@ -97,8 +98,10 @@ export async function lockScreen(
     releaseCapturedDisplayForLock,
   nativeScreenLocker: NativeScreenLocker = callNativeLockScreen,
   terminateLeagueProcesses: LeagueProcessTerminator =
-    terminateLeagueGameProcesses
+    terminateLeagueGameProcesses,
+  terminateSpotify: LeagueProcessTerminator = terminateSpotifyProcesses
 ): Promise<void> {
+  await terminateSpotify();
   await terminateLeagueProcesses();
   await releaseDisplayCapture(
     () => runner(OPEN_APPLICATION_PATH, ["-b", FINDER_BUNDLE_ID]),

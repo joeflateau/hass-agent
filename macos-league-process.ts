@@ -8,6 +8,7 @@ export const LIB_SYSTEM_PATH = "/usr/lib/libSystem.B.dylib";
 export const PLUTIL_PATH = "/usr/bin/plutil";
 export const LEAGUE_GAME_BUNDLE_ID =
   "com.riotgames.LeagueofLegends.GameClient";
+export const SPOTIFY_BUNDLE_ID = "com.spotify.client";
 export const LEAGUE_GAME_TERM_TIMEOUT_MS = 3_000;
 export const LEAGUE_GAME_KILL_TIMEOUT_MS = 2_000;
 export const LEAGUE_GAME_EXIT_POLL_INTERVAL_MS = 50;
@@ -270,9 +271,10 @@ function getLeagueBundlePath(
   return bundlePath;
 }
 
-async function validateLeagueSnapshot(
+async function validateAppSnapshot(
   snapshot: MacOSProcessSnapshot,
-  dependencies: LeagueProcessDependencies
+  dependencies: LeagueProcessDependencies,
+  bundleIdToMatch: string = LEAGUE_GAME_BUNDLE_ID
 ): Promise<LeagueGameProcessIdentity | undefined> {
   if (snapshot.uid !== dependencies.currentUid()) {
     return undefined;
@@ -286,7 +288,11 @@ async function validateLeagueSnapshot(
   } catch {
     return undefined;
   }
-  const bundlePath = getLeagueBundlePath(executablePath);
+  const bundlePath = bundleIdToMatch === SPOTIFY_BUNDLE_ID
+    ? (executablePath.endsWith(".app/Contents/MacOS/Spotify")
+      ? executablePath.slice(0, -"/Contents/MacOS/Spotify".length)
+      : undefined)
+    : getLeagueBundlePath(executablePath);
   if (!bundlePath) {
     return undefined;
   }
@@ -310,7 +316,7 @@ async function validateLeagueSnapshot(
   }
 
   if (
-    bundleId !== LEAGUE_GAME_BUNDLE_ID ||
+    bundleId !== bundleIdToMatch ||
     bundleExecutable !== basename(executablePath)
   ) {
     return undefined;
@@ -344,7 +350,7 @@ export async function resolveLeagueGameProcesses(
       dependencies.processSource
         .list()
         .map((snapshot) =>
-          validateLeagueSnapshot(snapshot, dependencies)
+          validateAppSnapshot(snapshot, dependencies)
         )
     )
   ).filter(
@@ -376,7 +382,15 @@ export function signalLeagueGameProcess(
   ) {
     return false;
   }
-  dependencies.signal(identity.pid, signal);
+  try {
+    dependencies.signal(identity.pid, signal);
+  } catch (error) {
+    // The app can exit between identity revalidation and kill(2).
+    if ((error as NodeJS.ErrnoException).code === "ESRCH") {
+      return false;
+    }
+    throw error;
+  }
   return true;
 }
 
@@ -425,6 +439,41 @@ export async function terminateLeagueGameProcesses(
     createDefaultLeagueProcessDependencies(),
   options: LeagueGameTerminationOptions = {}
 ): Promise<void> {
+  await terminateVerifiedProcesses(
+    await resolveLeagueGameProcesses(dependencies),
+    dependencies,
+    options,
+    "League game"
+  );
+}
+
+/** Same-user native termination; no AppleScript/TCC or name-only pkill. */
+export async function terminateSpotifyProcesses(
+  dependencies: LeagueProcessDependencies =
+    createDefaultLeagueProcessDependencies(),
+  options: LeagueGameTerminationOptions = {}
+): Promise<void> {
+  const candidates = await Promise.all(
+    dependencies.processSource.list().map((snapshot) =>
+      validateAppSnapshot(snapshot, dependencies, SPOTIFY_BUNDLE_ID)
+    )
+  );
+  await terminateVerifiedProcesses(
+    candidates.filter((candidate): candidate is LeagueGameProcessIdentity =>
+      candidate !== undefined
+    ),
+    dependencies,
+    options,
+    "Spotify"
+  );
+}
+
+async function terminateVerifiedProcesses(
+  identities: LeagueGameProcessIdentity[],
+  dependencies: LeagueProcessDependencies,
+  options: LeagueGameTerminationOptions,
+  description: string
+): Promise<void> {
   const {
     termTimeoutMs = LEAGUE_GAME_TERM_TIMEOUT_MS,
     killTimeoutMs = LEAGUE_GAME_KILL_TIMEOUT_MS,
@@ -432,8 +481,6 @@ export async function terminateLeagueGameProcesses(
     wait = (milliseconds) =>
       new Promise((resolve) => setTimeout(resolve, milliseconds)),
   } = options;
-  const identities = await resolveLeagueGameProcesses(dependencies);
-
   for (const identity of identities) {
     if (!signalLeagueGameProcess(identity, "SIGTERM", dependencies)) {
       continue;
@@ -462,7 +509,7 @@ export async function terminateLeagueGameProcesses(
       ))
     ) {
       throw new Error(
-        `League game process ${identity.pid} remained alive after SIGKILL`
+        `${description} process ${identity.pid} remained alive after SIGKILL`
       );
     }
   }

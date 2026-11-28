@@ -319,7 +319,12 @@ Each Mac automatically registers these MQTT buttons on its Home Assistant
 device:
 
 - **Lock Screen** — invokes macOS's native lock function through
-  `login.framework`. Before every lock, the agent terminates every same-user
+  `login.framework`. Before every lock, the agent also terminates Spotify on
+  that Mac for the user running the agent (not merely pausing playback). It
+  verifies the Spotify app bundle and process identity, requests termination,
+  and force-kills only a still-matching process if necessary. If Spotify is not
+  running, locking proceeds normally. No AppleScript permission is needed.
+  The agent also terminates every same-user
   League game process whose executable path and bundle metadata match Riot's
   inner game bundle. It revalidates each PID, executable path, owner, and start
   time before signaling and before any forced termination, while deliberately
