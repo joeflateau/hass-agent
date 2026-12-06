@@ -7,6 +7,13 @@ hass-agent.exe
 hass-agent-arm64
 hass-agent-x64
 hass-agent-universal
+hass-agent-legacy
+hass-agent-legacy-arm64
+hass-agent-legacy-x64
+hass-agent-*-macos*.tar.gz
+/release-packages/
+/install.sh
+/checksums.txt
 
 # Data Dragon static data (downloaded at runtime)
 data/

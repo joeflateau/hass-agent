@@ -25,9 +25,11 @@ via MQTT with automatic device discovery.
 - Home Assistant with MQTT integration enabled
 
 Release executables contain Node.js; Node does not need to be installed on the
-target Mac. The bundled runtime supports macOS 12.7.6 (Intel); see
-[macOS runtime compatibility](docs/macos-runtime.md) for build/verification gates
-and the Node 22 maintenance deadline.
+target Mac. Standard releases use the latest pinned LTS (Node 26) for macOS
+13.5+. The installer selects separate Node 22 legacy builds on older supported
+macOS, including Intel macOS 12.7.6; it never substitutes a modern-only binary
+when the legacy archive is missing. See [macOS runtime compatibility](docs/macos-runtime.md)
+for profile names, verification gates and the legacy maintenance deadline.
 
 ## Installation
 
@@ -50,7 +52,9 @@ This will:
 
 1. **Download the latest release:**
    - Go to [Releases](https://github.com/joeflateau/hass-agent/releases)
-   - Download `hass-agent-vX.X.X-macos.tar.gz`
+   - macOS 13.5+: download `hass-agent-vX.X.X-macos.tar.gz`
+   - Older supported Macs: download `hass-agent-vX.X.X-macos-legacy.tar.gz`
+   - Both profiles also have `-arm64` and `-x64` archives. Every archive extracts its main executable as `hass-agent`.
 
 2. **Extract and install:**
    ```bash
@@ -61,7 +65,7 @@ This will:
 
 ### Option 3: Build from Source
 
-Building requires Node.js 22.23.5. The repository's `.tool-versions` pins the
+Standard builds require Node.js 26.14.0 (latest LTS). The repository's `.tool-versions` pins the
 exact version for asdf users.
 
 1. **Clone and setup:**
@@ -86,6 +90,13 @@ exact version for asdf users.
    bash scripts/prepare-media-runtime.sh
    npm run build
    ```
+
+For compatibility builds, put Node 22.23.5 on PATH and run
+`BUILD_PROFILE=legacy bash scripts/build-macos-sea.sh`. Standard builds use
+`bash scripts/build-macos-sea.sh` with Node 26.14.0. The common native bridge is
+compiled for both runtime lines; legacy is an additional distribution, not the
+default development runtime. Pins and artifact names live in
+[`runtime-profiles.json`](runtime-profiles.json).
 
 ## Configuration
 

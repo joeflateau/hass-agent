@@ -630,7 +630,13 @@ async function main() {
   if (command === "native-runtime-check") {
     try {
       verifyNativeRuntime();
-      console.log(JSON.stringify({ native: true, verified: true }));
+      console.log(
+        JSON.stringify({
+          native: true,
+          verified: true,
+          node: process.versions.node,
+        })
+      );
     } catch (error) {
       console.error(
         error instanceof Error ? error.message : "Invalid native runtime"

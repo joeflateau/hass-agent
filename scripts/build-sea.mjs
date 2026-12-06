@@ -5,6 +5,7 @@ import { mkdir, writeFile, readFile, copyFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { build } from "esbuild";
 import { verifyMacOSBinaries } from "./macos-compatibility.mjs";
+import { getProfile, assertBuildRuntime } from "./runtime-profile.mjs";
 import { inventory } from "./media-manifest.mjs";
 
 function getArgument(name, fallback) {
@@ -12,11 +13,9 @@ function getArgument(name, fallback) {
   return index === -1 ? fallback : process.argv[index + 1];
 }
 
-if (process.versions.node !== "22.23.5")
-  throw new Error(
-    "SEA build requires Node 22.23.5 (macOS 12 compatible runtime)"
-  );
-const output = resolve(getArgument("--output", "hass-agent"));
+const profile = getProfile();
+assertBuildRuntime(profile);
+const output = resolve(getArgument("--output", profile.binaryBase));
 const executable = getArgument("--executable", undefined);
 const version = process.env.VERSION || "development";
 const distDirectory = resolve("dist");
@@ -33,9 +32,11 @@ if (process.platform === "darwin") {
     .update(await readFile(nativePath))
     .digest("hex");
   verifyMacOSBinaries(
-    [executable ? resolve(executable) : process.execPath, nativePath],
-    true
+    [executable ? resolve(executable) : process.execPath],
+    true,
+    profile.minimumMacOS
   );
+  verifyMacOSBinaries([nativePath], true);
   assets["native/hass-native.node"] = nativePath;
   // Mandatory on macOS: a release cannot silently omit its media runtime.
   mediaManifest = JSON.parse(
@@ -58,7 +59,7 @@ await build({
   bundle: true,
   format: "cjs",
   platform: "node",
-  target: "node22",
+  target: `node${profile.nodeVersion.split(".")[0]}`,
   minify: true,
   sourcemap: false,
   define: {
@@ -80,16 +81,26 @@ const seaConfig = {
   assets,
 };
 
-await writeFile(configPath, `${JSON.stringify(seaConfig, null, 2)}\n`);
-execFileSync(process.execPath, ["--experimental-sea-config", configPath], {
-  stdio: "inherit",
-});
-await copyFile(executable ? resolve(executable) : process.execPath, output);
-if (process.platform === "darwin")
-  execFileSync("codesign", ["--remove-signature", output]);
-await inject(output, "NODE_SEA_BLOB", await readFile(seaConfig.output), {
-  sentinelFuse: "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2",
-  ...(process.platform === "darwin" ? { machoSegmentName: "NODE_SEA" } : {}),
-});
+if (profile.name === "standard") {
+  seaConfig.mainFormat = "commonjs";
+  seaConfig.output = output;
+  if (executable) seaConfig.executable = resolve(executable);
+  await writeFile(configPath, `${JSON.stringify(seaConfig, null, 2)}\n`);
+  execFileSync(process.execPath, ["--build-sea", configPath], {
+    stdio: "inherit",
+  });
+} else {
+  await writeFile(configPath, `${JSON.stringify(seaConfig, null, 2)}\n`);
+  execFileSync(process.execPath, ["--experimental-sea-config", configPath], {
+    stdio: "inherit",
+  });
+  await copyFile(executable ? resolve(executable) : process.execPath, output);
+  if (process.platform === "darwin")
+    execFileSync("codesign", ["--remove-signature", output]);
+  await inject(output, "NODE_SEA_BLOB", await readFile(seaConfig.output), {
+    sentinelFuse: "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2",
+    ...(process.platform === "darwin" ? { machoSegmentName: "NODE_SEA" } : {}),
+  });
+}
 if (process.platform === "darwin")
   execFileSync("codesign", ["--force", "--sign", "-", output]);

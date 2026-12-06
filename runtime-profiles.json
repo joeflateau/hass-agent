@@ -1,0 +1,14 @@
+{
+  "standard": {
+    "nodeVersion": "26.14.0",
+    "binaryBase": "hass-agent",
+    "archiveSuffix": "",
+    "minimumMacOS": "13.5"
+  },
+  "legacy": {
+    "nodeVersion": "22.23.5",
+    "binaryBase": "hass-agent-legacy",
+    "archiveSuffix": "-legacy",
+    "minimumMacOS": "11.0"
+  }
+}

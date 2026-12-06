@@ -10,7 +10,11 @@ project conventions.
 - Preserve the allowlisted MQTT command surface and native process identity
   revalidation before every signal. Never test actual lock or termination on a
   user's desktop without explicit authorization.
-- Use the pinned Node in `.tool-versions`. `npm run build:native` requires macOS
+- Use the latest-LTS standard Node pin in `.tool-versions`.
+  [`runtime-profiles.json`](runtime-profiles.json) owns runtime versions, OS floors
+  and names; `BUILD_PROFILE=legacy` selects the additional compatibility build,
+  never a global downgrade. CI tests/builds both via
+  [macos-build.yml](.github/workflows/macos-build.yml). `npm run build:native` requires macOS
   and Xcode Command Line Tools; Linux can run dependency-injected unit tests.
 - Run `npm test`, `npm run typecheck`, then scoped `npm run lint:fix -- FILES`,
   `npm run format:fix -- FILES`, and their `:check` counterparts. The lint and

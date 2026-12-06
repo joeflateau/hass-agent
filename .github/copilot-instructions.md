@@ -7,10 +7,11 @@ This is a TypeScript/Node.js project that creates a macOS system agent for Home 
 ## Project Overview
 
 - **Purpose**: Monitor macOS power and battery status and send data to Home Assistant via MQTT
-- **Runtime**: Node.js 22.23.5 with TypeScript
+- **Runtime**: Latest pinned LTS Node.js 26.14.0 by default; separate Node 22.23.5 legacy compatibility profile (see `runtime-profiles.json`)
 - **Target Platform**: macOS only
 - **Communication**: MQTT with Home Assistant Auto Discovery
-- **Build Target**: Signed Node.js Single Executable Application (SEA)
+- **Build Target**: Signed Node.js Single Executable Applications (SEA), standard and explicitly named legacy profiles
+- Never globally downgrade the default runtime to support older macOS. Keep both build/test lanes and fail-safe installer profile selection.
 
 ## Key Features
 

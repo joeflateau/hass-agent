@@ -2,13 +2,10 @@
 
 set -euo pipefail
 
-: "${NODE_VERSION:?NODE_VERSION is required}"
-
-HOST_NODE_VERSION=$(node --version)
-if [[ "$HOST_NODE_VERSION" != "v$NODE_VERSION" ]]; then
-  echo "Expected Node v$NODE_VERSION, found $HOST_NODE_VERSION" >&2
-  exit 1
-fi
+node scripts/runtime-profile.mjs assert
+NODE_VERSION=$(node scripts/runtime-profile.mjs nodeVersion)
+BINARY_BASE=$(node scripts/runtime-profile.mjs binaryBase)
+MINIMUM_MACOS=$(node scripts/runtime-profile.mjs minimumMacOS)
 
 BUILD_DIR=$(mktemp -d)
 trap 'rm -rf "$BUILD_DIR"' EXIT
@@ -30,17 +27,17 @@ for ARCH in arm64 x64; do
     tar -xzf "$ARCHIVE"
   )
 
-  node scripts/macos-compatibility.mjs "$BUILD_DIR/node-v${NODE_VERSION}-darwin-${ARCH}/bin/node"
+  MACOS_MAX_DEPLOYMENT="$MINIMUM_MACOS" node scripts/macos-compatibility.mjs "$BUILD_DIR/node-v${NODE_VERSION}-darwin-${ARCH}/bin/node"
 
   node scripts/build-sea.mjs \
     --executable "$BUILD_DIR/node-v${NODE_VERSION}-darwin-${ARCH}/bin/node" \
-    --output "hass-agent-${ARCH}"
-  chmod +x "hass-agent-${ARCH}"
-  codesign --force --sign - "hass-agent-${ARCH}"
+    --output "${BINARY_BASE}-${ARCH}"
+  chmod +x "${BINARY_BASE}-${ARCH}"
+  codesign --force --sign - "${BINARY_BASE}-${ARCH}"
 done
 
-lipo -create -output hass-agent hass-agent-arm64 hass-agent-x64
-chmod +x hass-agent
-codesign --force --sign - hass-agent
+lipo -create -output "$BINARY_BASE" "${BINARY_BASE}-arm64" "${BINARY_BASE}-x64"
+chmod +x "$BINARY_BASE"
+codesign --force --sign - "$BINARY_BASE"
 
-node scripts/macos-compatibility.mjs hass-agent hass-agent-arm64 hass-agent-x64
+MACOS_MAX_DEPLOYMENT="$MINIMUM_MACOS" node scripts/macos-compatibility.mjs "$BINARY_BASE" "${BINARY_BASE}-arm64" "${BINARY_BASE}-x64"

@@ -7,11 +7,8 @@ cd "$ROOT"
   echo 'Native runtime build requires macOS + Xcode Command Line Tools' >&2
   exit 1
 }
-VERSION=$(node -p 'process.versions.node')
-[[ "$VERSION" == 22.23.5 ]] || {
-  echo 'Expected Node 22.23.5' >&2
-  exit 1
-}
+node scripts/runtime-profile.mjs assert
+VERSION=$(node scripts/runtime-profile.mjs nodeVersion)
 TEMP=$(mktemp -d)
 trap 'rm -rf "$TEMP"' EXIT
 ARCHIVE="node-v$VERSION-headers.tar.gz"

@@ -1,74 +1,24 @@
 name: Build and Test
 
-env:
-  NODE_VERSION: 22.23.5
-
 on:
   push:
     branches: [main, develop]
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   build:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [standard, legacy]
+    uses: ./.github/workflows/macos-build.yml
+    with:
+      profile: ${{ matrix.profile }}
 
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build native runtime for native tests
-        run: npm run build:native
-
-      - name: Run tests
-        run: npm test
-
-      - name: Type check
-        run: npm run typecheck
-
-      - name: Build signed macOS Node SEAs
-        run: scripts/build-macos-sea.sh
-
-      - name: Verify executable
-        run: |
-          echo "=== Universal Binary ==="
-          ls -la hass-agent
-          file hass-agent
-          lipo -info hass-agent
-          codesign --verify --strict --verbose=2 hass-agent
-          echo ""
-          echo "=== ARM64 Binary ==="
-          ls -la hass-agent-arm64
-          file hass-agent-arm64
-          codesign --verify --strict --verbose=2 hass-agent-arm64
-          echo ""
-          echo "=== x64 Binary ==="
-          ls -la hass-agent-x64
-          file hass-agent-x64
-          codesign --verify --strict --verbose=2 hass-agent-x64
-
-      - name: Smoke test universal executable
-        run: |
-          ./hass-agent --help
-          ./hass-agent media-runtime-check
-          ./hass-agent native-runtime-check
-
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: hass-agent-builds-${{ github.sha }}
-          path: |
-            hass-agent
-            hass-agent-arm64
-            hass-agent-x64
-          retention-days: 7
+  package:
+    needs: build
+    uses: ./.github/workflows/macos-package.yml

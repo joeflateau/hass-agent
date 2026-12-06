@@ -1,0 +1,49 @@
+name: Validate macOS Release Archives
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        default: development
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      RELEASE_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read default LTS pin
+        id: profile
+        run: echo "node=$(python3 -c 'import json; print(json.load(open("runtime-profiles.json"))["standard"]["nodeVersion"])')" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.profile.outputs.node }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: hass-agent-builds-*-${{ github.sha }}
+          merge-multiple: true
+      - name: Prepare installer, all six actual archives and complete checksums
+        run: node scripts/create-release-archives.mjs
+      - name: Validate extracted archives and both embedded runtimes
+        run: bash scripts/verify-media-release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hass-agent-packages-${{ github.sha }}
+          path: |
+            hass-agent-${{ inputs.version }}-macos*.tar.gz
+            hass-agent
+            hass-agent-arm64
+            hass-agent-x64
+            hass-agent-legacy
+            hass-agent-legacy-arm64
+            hass-agent-legacy-x64
+            install.sh
+            checksums.txt
+          if-no-files-found: error
+          retention-days: 7

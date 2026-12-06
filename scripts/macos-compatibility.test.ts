@@ -58,3 +58,20 @@ it("rejects host-local dependencies and libc++ in the C addon", () => {
   arrange("/usr/lib/libSystem.B.dylib");
   expect(() => verifyMacOSBinaries(["hass-native.node"], true)).not.toThrow();
 });
+
+it("applies the selected profile floor rather than weakening the shared native gate", () => {
+  const output = "cmd LC_BUILD_VERSION\n minos 13.5\n";
+  expect(() =>
+    assertCompatibleLoadCommands(output, "standard", "13.5")
+  ).not.toThrow();
+  expect(() => assertCompatibleLoadCommands(output, "legacy", "11.0")).toThrow(
+    /exceeds 11.0/
+  );
+  expect(() =>
+    assertCompatibleLoadCommands(
+      "cmd LC_BUILD_VERSION\n minos 14.0\n",
+      "standard",
+      "13.5"
+    )
+  ).toThrow(/exceeds 13.5/);
+});

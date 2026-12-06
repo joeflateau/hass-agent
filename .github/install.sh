@@ -10,6 +10,9 @@ exec > >(tee /tmp/hass-agent.install.log) 2>&1
 
 REPO="__GITHUB_REPOSITORY__"  # Will be replaced during release
 RELEASE_VERSION="__VERSION__" # Will be replaced during release
+STANDARD_MACOS_MIN="__STANDARD_MACOS_MIN__"
+LEGACY_MACOS_MIN="__LEGACY_MACOS_MIN__"
+LEGACY_ARCHIVE_SUFFIX="__LEGACY_ARCHIVE_SUFFIX__"
 
 # Error if placeholders were not replaced during build process
 if [[ "$REPO" == "__GITHUB_REPOSITORY__" ]]; then
@@ -102,6 +105,31 @@ esac
 
 log_info "Detected architecture: $ARCH_NAME"
 
+# Choose the runtime before downloading or touching an existing installation.
+if ! MACOS_VERSION=$(sw_vers -productVersion) || [[ ! "$MACOS_VERSION" =~ ^([0-9]+)\.([0-9]+)(\.[0-9]+)?$ ]]; then
+  log_error "Cannot determine a supported macOS product version"
+  exit 1
+fi
+OS_MAJOR=${BASH_REMATCH[1]}
+OS_MINOR=${BASH_REMATCH[2]}
+IFS=. read -r STANDARD_MAJOR STANDARD_MINOR <<<"$STANDARD_MACOS_MIN"
+IFS=. read -r LEGACY_MAJOR LEGACY_MINOR <<<"$LEGACY_MACOS_MIN"
+if [[ ! "$STANDARD_MAJOR" =~ ^[0-9]+$ || ! "$STANDARD_MINOR" =~ ^[0-9]+$ || ! "$LEGACY_MAJOR" =~ ^[0-9]+$ || ! "$LEGACY_MINOR" =~ ^[0-9]+$ || "$LEGACY_ARCHIVE_SUFFIX" != '-legacy' ]]; then
+  log_error "Installer runtime profile placeholders were not prepared"
+  exit 1
+fi
+PROFILE_SUFFIX=""
+RUNTIME_PROFILE=standard
+if ((10#$OS_MAJOR < 10#$STANDARD_MAJOR || (10#$OS_MAJOR == 10#$STANDARD_MAJOR && 10#$OS_MINOR < 10#$STANDARD_MINOR))); then
+  if ((10#$OS_MAJOR < 10#$LEGACY_MAJOR || (10#$OS_MAJOR == 10#$LEGACY_MAJOR && 10#$OS_MINOR < 10#$LEGACY_MINOR))); then
+    log_error "macOS $MACOS_VERSION is below the oldest supported runtime ($LEGACY_MACOS_MIN)"
+    exit 1
+  fi
+  PROFILE_SUFFIX="$LEGACY_ARCHIVE_SUFFIX"
+  RUNTIME_PROFILE=legacy
+fi
+log_info "Selected $RUNTIME_PROFILE runtime for macOS $MACOS_VERSION"
+
 # Check if we're already running the latest version
 if [[ "$INSTALLED_VERSION" != "unknown" && "$INSTALLED_VERSION" == "$RELEASE_VERSION" ]]; then
   log_success "Already running the latest version ($INSTALLED_VERSION)"
@@ -123,17 +151,17 @@ VERSION=$(echo "$LATEST_RELEASE" | grep '"tag_name"' | sed -E 's/.*"tag_name": "
 # Try architecture-specific download first, fall back to universal
 DOWNLOAD_URL=""
 if [[ -n "$ARCH_SUFFIX" ]]; then
-  DOWNLOAD_URL=$(echo "$LATEST_RELEASE" | grep "browser_download_url.*macos${ARCH_SUFFIX}.tar.gz" | sed -E 's/.*"browser_download_url": "([^"]+)".*/\1/')
+  DOWNLOAD_URL=$(echo "$LATEST_RELEASE" | grep "browser_download_url.*macos${PROFILE_SUFFIX}${ARCH_SUFFIX}.tar.gz" | sed -E 's/.*"browser_download_url": "([^"]+)".*/\1/')
 fi
 
 # Fall back to universal binary if architecture-specific not found
 if [[ -z "$DOWNLOAD_URL" ]]; then
-  DOWNLOAD_URL=$(echo "$LATEST_RELEASE" | grep "browser_download_url.*macos.tar.gz" | grep -v "macos-arm64\|macos-x64" | sed -E 's/.*"browser_download_url": "([^"]+)".*/\1/')
+  DOWNLOAD_URL=$(echo "$LATEST_RELEASE" | grep "browser_download_url.*macos${PROFILE_SUFFIX}.tar.gz" | grep -v "macos-arm64\|macos-x64" | sed -E 's/.*"browser_download_url": "([^"]+)".*/\1/')
   ARCH_NAME="Universal"
 fi
 
 if [[ -z "$VERSION" || -z "$DOWNLOAD_URL" ]]; then
-  log_error "Could not parse release information"
+  log_error "No compatible $RUNTIME_PROFILE release archive for macOS $MACOS_VERSION ($ARCH_NAME); refusing another runtime profile"
   exit 1
 fi
 
