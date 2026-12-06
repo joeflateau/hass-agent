@@ -1,0 +1,64 @@
+name: macOS Runtime Profile
+
+on:
+  workflow_call:
+    inputs:
+      profile:
+        required: true
+        type: string
+      version:
+        default: development
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      BUILD_PROFILE: ${{ inputs.profile }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read pinned runtime profile
+        id: profile
+        run: |
+          python3 - <<'PY'
+          import json, os
+          profile = json.load(open('runtime-profiles.json'))[os.environ['BUILD_PROFILE']]
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print('node=' + profile['nodeVersion'], file=output)
+              print('binary=' + profile['binaryBase'], file=output)
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.profile.outputs.node }}
+          cache: npm
+      - run: npm ci
+      - name: Compile signed universal native bridge before native tests
+        run: npm run build:native
+      - run: npm test
+      - run: npm run typecheck
+      - name: Build signed architecture-specific and universal SEAs
+        run: bash scripts/build-macos-sea.sh
+      - name: Verify signatures, architecture and runtime probes
+        env:
+          BINARY_BASE: ${{ steps.profile.outputs.binary }}
+        run: |
+          for binary in "$BINARY_BASE" "$BINARY_BASE-arm64" "$BINARY_BASE-x64"; do
+            file "$binary"
+            codesign --verify --strict --verbose=2 "$binary"
+          done
+          lipo "$BINARY_BASE" -verify_arch arm64 x86_64
+          "./$BINARY_BASE" --help
+          "./$BINARY_BASE" media-runtime-check
+          "./$BINARY_BASE" native-runtime-check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hass-agent-builds-${{ inputs.profile }}-${{ github.sha }}
+          path: |
+            ${{ steps.profile.outputs.binary }}
+            ${{ steps.profile.outputs.binary }}-arm64
+            ${{ steps.profile.outputs.binary }}-x64
+          retention-days: 7

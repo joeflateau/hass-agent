@@ -1,12 +1,8 @@
 name: Build and Release
 
-env:
-  NODE_VERSION: 26.7.0
-
 on:
   push:
-    tags:
-      - "v*"
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -18,183 +14,78 @@ permissions:
   contents: write
 
 jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [standard, legacy]
+    uses: ./.github/workflows/macos-build.yml
+    with:
+      profile: ${{ matrix.profile }}
+      version: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
+  package:
+    needs: build
+    uses: ./.github/workflows/macos-package.yml
+    with:
+      version: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
   build-and-release:
+    needs: package
     runs-on: macos-latest
-
+    env:
+      VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set version from tag
-        id: version
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "VERSION=${{ github.event.inputs.tag }}" >> $GITHUB_OUTPUT
-            echo "TAG_NAME=${{ github.event.inputs.tag }}" >> $GITHUB_OUTPUT
-          else
-            echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
-            echo "TAG_NAME=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - name: Read default LTS pin
+        id: profile
+        run: echo "node=$(python3 -c 'import json; print(json.load(open("runtime-profiles.json"))["standard"]["nodeVersion"])')" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run tests
-        run: npm test
-
-      - name: Type check
-        run: npm run typecheck
-
-      - name: Build signed macOS Node SEAs
+          node-version: ${{ steps.profile.outputs.node }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: hass-agent-packages-${{ github.sha }}
+      - name: Verify copied archives and both embedded runtimes
         env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-        run: scripts/build-macos-sea.sh
-
-      - name: Verify executables
-        run: |
-          echo "=== Universal Binary ==="
-          ls -la hass-agent
-          file hass-agent
-          lipo -info hass-agent
-          codesign --verify --strict --verbose=2 hass-agent
-          echo ""
-          echo "=== ARM64 Binary ==="
-          ls -la hass-agent-arm64
-          file hass-agent-arm64
-          codesign --verify --strict --verbose=2 hass-agent-arm64
-          echo ""
-          echo "=== x64 Binary ==="
-          ls -la hass-agent-x64
-          file hass-agent-x64
-          codesign --verify --strict --verbose=2 hass-agent-x64
-          echo ""
-          echo "=== Runtime smoke test ==="
-          ./hass-agent --help
-          ./hass-agent media-runtime-check
-
-      - name: Prepare install script
-        run: |
-          sed -e 's|REPO="__GITHUB_REPOSITORY__"|REPO="${{ github.repository }}"|' -e 's|RELEASE_VERSION="__VERSION__"|RELEASE_VERSION="${{ steps.version.outputs.VERSION }}"|' .github/install.sh > install.sh
-          chmod +x install.sh
-
-      - name: Create release archive
-        run: |
-          mkdir -p release
-          cp hass-agent release/
-          cp hass-agent-arm64 release/
-          cp hass-agent-x64 release/
-          cp README.md release/
-          cp CHANGELOG.md release/
-          cp THIRD-PARTY-NOTICES.md release/
-          mkdir -p release/media
-          cp media/README.md release/media/
-          cp .env.example release/
-          cp com.homeassistant.agent.plist release/
-          cp install.sh release/
-          chmod +x release/hass-agent
-          chmod +x release/hass-agent-arm64
-          chmod +x release/hass-agent-x64
-          chmod +x release/install.sh
-          tar -czf hass-agent-${{ steps.version.outputs.VERSION }}-macos.tar.gz -C release .
-
-          # Create architecture-specific archives
-          mkdir -p release-arm64 release-x64
-          cp hass-agent-arm64 release-arm64/hass-agent
-          cp README.md CHANGELOG.md THIRD-PARTY-NOTICES.md .env.example com.homeassistant.agent.plist install.sh release-arm64/
-          mkdir -p release-arm64/media
-          cp media/README.md release-arm64/media/
-          chmod +x release-arm64/hass-agent release-arm64/install.sh
-          tar -czf hass-agent-${{ steps.version.outputs.VERSION }}-macos-arm64.tar.gz -C release-arm64 .
-
-          cp hass-agent-x64 release-x64/hass-agent
-          cp README.md CHANGELOG.md THIRD-PARTY-NOTICES.md .env.example com.homeassistant.agent.plist install.sh release-x64/
-          mkdir -p release-x64/media
-          cp media/README.md release-x64/media/
-          chmod +x release-x64/hass-agent release-x64/install.sh
-          tar -czf hass-agent-${{ steps.version.outputs.VERSION }}-macos-x64.tar.gz -C release-x64 .
-
-      - name: Verify copied release archives and embedded media runtime
-        env:
-          RELEASE_VERSION: ${{ steps.version.outputs.VERSION }}
+          RELEASE_VERSION: ${{ env.VERSION }}
         run: bash scripts/verify-media-release.sh
-
-      - name: Generate checksums
-        run: |
-          shasum -a 256 hass-agent-${{ steps.version.outputs.VERSION }}-macos.tar.gz > checksums.txt
-          shasum -a 256 hass-agent-${{ steps.version.outputs.VERSION }}-macos-arm64.tar.gz >> checksums.txt
-          shasum -a 256 hass-agent-${{ steps.version.outputs.VERSION }}-macos-x64.tar.gz >> checksums.txt
-          shasum -a 256 hass-agent >> checksums.txt
-          shasum -a 256 hass-agent-arm64 >> checksums.txt
-          shasum -a 256 hass-agent-x64 >> checksums.txt
-          shasum -a 256 install.sh >> checksums.txt
-
-      - name: Create or update tag (for workflow_dispatch)
+      - name: Create tag for manual release
         if: github.event_name == 'workflow_dispatch'
         run: |
           git config user.name github-actions
           git config user.email github-actions@github.com
-          git tag -a ${{ steps.version.outputs.TAG_NAME }} -m "Release ${{ steps.version.outputs.TAG_NAME }}"
-          git push origin ${{ steps.version.outputs.TAG_NAME }}
-
+          git tag -a "$VERSION" -m "Release $VERSION"
+          git push origin "$VERSION"
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.TAG_NAME }}
-          name: Release ${{ steps.version.outputs.VERSION }}
+          tag_name: ${{ env.VERSION }}
+          name: Release ${{ env.VERSION }}
           body: |
-            ## Changes
-
-            <!-- Add release notes here -->
-
             ## Installation
 
-            ### Quick Install (recommended)
-
             ```bash
-            curl -fsSL https://github.com/${{ github.repository }}/releases/download/${{ steps.version.outputs.TAG_NAME }}/install.sh | bash
+            curl -fsSL https://github.com/${{ github.repository }}/releases/download/${{ env.VERSION }}/install.sh | bash
             ```
 
-            ### Manual Install
+            The installer chooses standard latest-LTS builds for macOS 13.5+,
+            or explicitly named legacy compatibility builds for older supported macOS.
+            It never falls back from legacy to an incompatible standard binary.
 
-            **Universal Binary (recommended):**
-            1. Download `hass-agent-${{ steps.version.outputs.VERSION }}-macos.tar.gz`
-            2. Extract: `tar -xzf hass-agent-${{ steps.version.outputs.VERSION }}-macos.tar.gz`
-            3. Make executable: `chmod +x hass-agent`
-            4. Configure `.env` file
-            5. Run: `./hass-agent`
-
-            **Architecture-specific binaries:**
-            - Apple Silicon: `hass-agent-${{ steps.version.outputs.VERSION }}-macos-arm64.tar.gz`
-            - Intel Macs: `hass-agent-${{ steps.version.outputs.VERSION }}-macos-x64.tar.gz`
-            - Individual binaries: `hass-agent-arm64`, `hass-agent-x64`, `hass-agent` (universal)
-
-            ## Verification
-
-            Verify the download integrity using the checksums:
-
-            ```bash
-            shasum -a 256 -c checksums.txt
-            ```
-
-            ## Requirements
-
-            - macOS (Intel or Apple Silicon)
-            - MQTT broker (Home Assistant built-in or external)
-            - Home Assistant with MQTT integration
-
+            Manual downloads: standard archives retain their existing names.
+            Older Macs use `hass-agent-${{ env.VERSION }}-macos-legacy.tar.gz`
+            (or its `-arm64` / `-x64` counterpart). Every archive's main executable
+            is named `hass-agent`. Verify downloads with `shasum -a 256 -c checksums.txt`.
+            Node 22 legacy maintenance ends 2027-04-30; macOS 12 is outside Apple's support window.
           files: |
-            hass-agent-${{ steps.version.outputs.VERSION }}-macos.tar.gz
-            hass-agent-${{ steps.version.outputs.VERSION }}-macos-arm64.tar.gz
-            hass-agent-${{ steps.version.outputs.VERSION }}-macos-x64.tar.gz
+            hass-agent-${{ env.VERSION }}-macos*.tar.gz
             hass-agent
             hass-agent-arm64
             hass-agent-x64
+            hass-agent-legacy
+            hass-agent-legacy-arm64
+            hass-agent-legacy-x64
             install.sh
             checksums.txt
           draft: false

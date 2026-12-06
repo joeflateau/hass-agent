@@ -7,7 +7,7 @@
  */
 
 import * as winston from "winston";
-import { Agent } from "undici";
+import { Agent, fetch as undiciFetch } from "undici";
 import { z } from "zod";
 import { dataDragon } from "./data-dragon-loader.ts";
 import { Api } from "./lol-client/Api.ts";
@@ -362,14 +362,14 @@ export class LoLStatusReader {
       connect: { rejectUnauthorized: false },
     });
     const customFetch = async (
-      url: string | URL | Request,
-      init?: RequestInit
+      url: Parameters<typeof undiciFetch>[0],
+      init?: Parameters<typeof undiciFetch>[1]
     ) => {
       const options = {
         ...init,
         dispatcher: loopbackDispatcher,
       };
-      return fetch(url, options as RequestInit);
+      return undiciFetch(url, options);
     };
 
     this.api = new Api({
