@@ -13,7 +13,8 @@ for SUFFIX in '' '-arm64' '-x64'; do
   codesign --verify --strict "$DEST/hass-agent"
   # Universal and native archive execute; cross-architecture code still gets
   # signature validation. All embed the same universal helper inventory.
-  if [[ -z "$SUFFIX" || "$(uname -m)" == "${SUFFIX#-}" || ( "$SUFFIX" == '-x64' && "$(uname -m)" == x86_64 ) ]]; then
+  if [[ -z "$SUFFIX" || "$(uname -m)" == "${SUFFIX#-}" || ("$SUFFIX" == '-x64' && "$(uname -m)" == x86_64) ]]; then
     "$DEST/hass-agent" media-runtime-check
+    "$DEST/hass-agent" native-runtime-check
   fi
 done

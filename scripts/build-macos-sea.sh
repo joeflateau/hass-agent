@@ -13,6 +13,7 @@ fi
 BUILD_DIR=$(mktemp -d)
 trap 'rm -rf "$BUILD_DIR"' EXIT
 
+bash scripts/build-native-runtime.sh
 bash scripts/prepare-media-runtime.sh
 
 curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt" \
@@ -29,6 +30,8 @@ for ARCH in arm64 x64; do
     tar -xzf "$ARCHIVE"
   )
 
+  node scripts/macos-compatibility.mjs "$BUILD_DIR/node-v${NODE_VERSION}-darwin-${ARCH}/bin/node"
+
   node scripts/build-sea.mjs \
     --executable "$BUILD_DIR/node-v${NODE_VERSION}-darwin-${ARCH}/bin/node" \
     --output "hass-agent-${ARCH}"
@@ -39,3 +42,5 @@ done
 lipo -create -output hass-agent hass-agent-arm64 hass-agent-x64
 chmod +x hass-agent
 codesign --force --sign - hass-agent
+
+node scripts/macos-compatibility.mjs hass-agent hass-agent-arm64 hass-agent-x64

@@ -25,7 +25,9 @@ via MQTT with automatic device discovery.
 - Home Assistant with MQTT integration enabled
 
 Release executables contain Node.js; Node does not need to be installed on the
-target Mac.
+target Mac. The bundled runtime supports macOS 12.7.6 (Intel); see
+[macOS runtime compatibility](docs/macos-runtime.md) for build/verification gates
+and the Node 22 maintenance deadline.
 
 ## Installation
 
@@ -47,7 +49,6 @@ This will:
 ### Option 2: Manual Installation from Release
 
 1. **Download the latest release:**
-
    - Go to [Releases](https://github.com/joeflateau/hass-agent/releases)
    - Download `hass-agent-vX.X.X-macos.tar.gz`
 
@@ -60,7 +61,7 @@ This will:
 
 ### Option 3: Build from Source
 
-Building requires Node.js 26.7.0. The repository's `.tool-versions` pins the
+Building requires Node.js 22.23.5. The repository's `.tool-versions` pins the
 exact version for asdf users.
 
 1. **Clone and setup:**
@@ -81,6 +82,7 @@ exact version for asdf users.
 3. **Build executable:**
    ```bash
    # macOS only: prepare pinned bundled media runtime (requires CMake + Xcode tools)
+   npm run build:native
    bash scripts/prepare-media-runtime.sh
    npm run build
    ```
@@ -111,7 +113,7 @@ UPDATE_INTERVAL=30000  # 30 seconds
 | `DEVICE_ID`              | **Unique device identifier**     | **Yes**  | -                              |
 | `DEVICE_NAME`            | Device name in Home Assistant    | No       | System hostname                |
 | `UPDATE_INTERVAL`        | Update interval in milliseconds  | No       | `30000`                        |
-| `MEDIA_ENABLED`          | GUI-login Now Playing + controls | No       | `true` (explicit opt-out)              |
+| `MEDIA_ENABLED`          | GUI-login Now Playing + controls | No       | `true` (explicit opt-out)      |
 | `AUTO_UPGRADE`           | Enable automatic upgrades        | No       | `true`                         |
 | `UPGRADE_CHECK_INTERVAL` | Auto-upgrade check interval (ms) | No       | `10800000` (3 hours)           |
 | `INSTALL_SCRIPT_URL`     | URL to install script            | No       | GitHub releases install script |

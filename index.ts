@@ -13,6 +13,7 @@
  */
 
 import assert from "assert";
+import { verifyNativeRuntime } from "./native-runtime.ts";
 import { hostname } from "os";
 import { join } from "path";
 import * as winston from "winston";
@@ -129,7 +130,10 @@ const envSchema = z.object({
     .regex(/^\d+$/)
     .transform(Number)
     .default(() => 30000),
-  MEDIA_ENABLED: z.enum(["true", "false"]).default("true").transform(value => value === "true"),
+  MEDIA_ENABLED: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((value) => value === "true"),
   AUTO_UPGRADE: z
     .string()
     .transform((val) => val.toLowerCase() === "true")
@@ -181,8 +185,7 @@ class MacOSPowerAgent {
   constructor(
     config: z.infer<typeof envSchema>,
     logger: winston.Logger,
-    autoUpgradeSettings: AutoUpgradeSettingsStore =
-      new FileAutoUpgradeSettingsStore()
+    autoUpgradeSettings: AutoUpgradeSettingsStore = new FileAutoUpgradeSettingsStore()
   ) {
     this.config = config;
     this.logger = logger;
@@ -203,7 +206,10 @@ class MacOSPowerAgent {
     };
 
     this.mqttFramework = new MqttDeviceFramework(mqttConfig, logger);
-    this.media = new MqttMediaIntegration(undefined, this.config.MEDIA_ENABLED === true);
+    this.media = new MqttMediaIntegration(
+      undefined,
+      this.config.MEDIA_ENABLED === true
+    );
     this.mqttFramework.registerIntegration(this.media);
     this.mqttFramework.registerCommands(createMacOSCommands());
     this.mqttFramework.retireCommands(RETIRED_MACOS_COMMAND_IDS);
@@ -580,6 +586,7 @@ Commands:
   run                    Start the Home Assistant agent (default)
   update-data-dragon     Update League of Legends static data from Riot's Data Dragon API
   media-status           Read Now Playing in this GUI login (no MQTT or playback)
+  native-runtime-check   Verify native symbols/displays/process identity (no lock or signals)
   media-runtime-check    Verify/extract bundled media runtime (no GUI read or playback)
   help, --help, -h       Show this help message
 
@@ -620,17 +627,50 @@ async function handleUpdateDataDragon(): Promise<void> {
 async function main() {
   const { command, args } = parseCommand();
 
+  if (command === "native-runtime-check") {
+    try {
+      verifyNativeRuntime();
+      console.log(JSON.stringify({ native: true, verified: true }));
+    } catch (error) {
+      console.error(
+        error instanceof Error ? error.message : "Invalid native runtime"
+      );
+      process.exitCode = 1;
+    }
+    return;
+  }
+
   if (command === "media-runtime-check") {
-    try { await prepareRuntime(); console.log(JSON.stringify({ runtime: "media-control 0.7.7", verified: true })); }
-    catch (error) { console.error(error instanceof Error ? error.message : "Invalid media runtime"); process.exitCode = 1; }
+    try {
+      await prepareRuntime();
+      console.log(
+        JSON.stringify({ runtime: "media-control 0.7.7", verified: true })
+      );
+    } catch (error) {
+      console.error(
+        error instanceof Error ? error.message : "Invalid media runtime"
+      );
+      process.exitCode = 1;
+    }
     return;
   }
 
   if (command === "media-status") {
     try {
-      console.log(JSON.stringify(parseNowPlaying(await nativeMediaBackend().read(new AbortController().signal), randomUUID())));
+      console.log(
+        JSON.stringify(
+          parseNowPlaying(
+            await nativeMediaBackend().read(new AbortController().signal),
+            randomUUID()
+          )
+        )
+      );
     } catch (error) {
-      console.error(error instanceof Error ? error.message : "Now Playing reader unavailable");
+      console.error(
+        error instanceof Error
+          ? error.message
+          : "Now Playing reader unavailable"
+      );
       process.exitCode = 1;
     }
     return;

@@ -2,39 +2,15 @@ import { execFile } from "child_process";
 import { realpathSync } from "fs";
 import { basename, dirname, join } from "path";
 import { promisify } from "util";
-import { dlopen } from "node:ffi";
+import { nativeBridge } from "./native-runtime.ts";
 
 export const LIB_SYSTEM_PATH = "/usr/lib/libSystem.B.dylib";
 export const PLUTIL_PATH = "/usr/bin/plutil";
-export const LEAGUE_GAME_BUNDLE_ID =
-  "com.riotgames.LeagueofLegends.GameClient";
+export const LEAGUE_GAME_BUNDLE_ID = "com.riotgames.LeagueofLegends.GameClient";
 export const SPOTIFY_BUNDLE_ID = "com.spotify.client";
 export const LEAGUE_GAME_TERM_TIMEOUT_MS = 3_000;
 export const LEAGUE_GAME_KILL_TIMEOUT_MS = 2_000;
 export const LEAGUE_GAME_EXIT_POLL_INTERVAL_MS = 50;
-
-const PROC_ALL_PIDS = 1;
-const PROC_PIDTBSDINFO = 3;
-const PROC_PIDPATHINFO_MAXSIZE = 4_096;
-const PROC_BSDINFO_SIZE = 136;
-const PROC_BSDINFO_UID_OFFSET = 20;
-const PROC_BSDINFO_START_SECONDS_OFFSET = 120;
-const PROC_BSDINFO_START_MICROSECONDS_OFFSET = 128;
-
-const LIBPROC_SYMBOLS = {
-  proc_listpids: {
-    arguments: ["u32", "u32", "buffer", "i32"],
-    return: "i32",
-  },
-  proc_pidpath: {
-    arguments: ["i32", "buffer", "u32"],
-    return: "i32",
-  },
-  proc_pidinfo: {
-    arguments: ["i32", "i32", "u64", "buffer", "i32"],
-    return: "i32",
-  },
-} as const;
 
 export type ProcessStartTime = {
   seconds: bigint;
@@ -74,131 +50,10 @@ export type LeagueGameTerminationOptions = {
 
 const execFileAsync = promisify(execFile);
 
-function inspectPid(
-  pid: number,
-  functions: {
-    proc_pidpath: (
-      pid: number,
-      buffer: Buffer,
-      bufferSize: number
-    ) => number;
-    proc_pidinfo: (
-      pid: number,
-      flavor: number,
-      arg: bigint,
-      buffer: Buffer,
-      bufferSize: number
-    ) => number;
-  }
-): MacOSProcessSnapshot | undefined {
-  if (!Number.isInteger(pid) || pid <= 1) {
-    return undefined;
-  }
-
-  const info = Buffer.alloc(PROC_BSDINFO_SIZE);
-  const infoBytes = functions.proc_pidinfo(
-    pid,
-    PROC_PIDTBSDINFO,
-    0n,
-    info,
-    info.length
-  );
-  if (infoBytes < PROC_BSDINFO_SIZE) {
-    return undefined;
-  }
-
-  const pathBuffer = Buffer.alloc(PROC_PIDPATHINFO_MAXSIZE);
-  const pathBytes = functions.proc_pidpath(
-    pid,
-    pathBuffer,
-    pathBuffer.length
-  );
-  if (pathBytes <= 0) {
-    return undefined;
-  }
-
-  const executablePath = pathBuffer
-    .subarray(0, pathBytes)
-    .toString("utf8")
-    .replace(/\0.*$/s, "");
-  if (!executablePath) {
-    return undefined;
-  }
-
-  return {
-    pid,
-    uid: info.readUInt32LE(PROC_BSDINFO_UID_OFFSET),
-    executablePath,
-    startTime: {
-      seconds: info.readBigUInt64LE(
-        PROC_BSDINFO_START_SECONDS_OFFSET
-      ),
-      microseconds: info.readBigUInt64LE(
-        PROC_BSDINFO_START_MICROSECONDS_OFFSET
-      ),
-    },
-  };
-}
-
 export function createNativeProcessSource(): MacOSProcessSource {
   return {
-    list: () => {
-      const { lib, functions } = dlopen(
-        LIB_SYSTEM_PATH,
-        LIBPROC_SYMBOLS
-      );
-      try {
-        const requiredBytes = functions.proc_listpids(
-          PROC_ALL_PIDS,
-          0,
-          null,
-          0
-        );
-        if (requiredBytes <= 0) {
-          return [];
-        }
-
-        const pidBuffer = Buffer.alloc(requiredBytes + 4_096);
-        const returnedBytes = functions.proc_listpids(
-          PROC_ALL_PIDS,
-          0,
-          pidBuffer,
-          pidBuffer.length
-        );
-        if (returnedBytes <= 0) {
-          return [];
-        }
-
-        const snapshots: MacOSProcessSnapshot[] = [];
-        for (
-          let offset = 0;
-          offset + 4 <= returnedBytes;
-          offset += 4
-        ) {
-          const snapshot = inspectPid(
-            pidBuffer.readInt32LE(offset),
-            functions
-          );
-          if (snapshot) {
-            snapshots.push(snapshot);
-          }
-        }
-        return snapshots;
-      } finally {
-        lib.close();
-      }
-    },
-    get: (pid) => {
-      const { lib, functions } = dlopen(
-        LIB_SYSTEM_PATH,
-        LIBPROC_SYMBOLS
-      );
-      try {
-        return inspectPid(pid, functions);
-      } finally {
-        lib.close();
-      }
-    },
+    list: () => nativeBridge().listProcesses(),
+    get: (pid) => nativeBridge().getProcess(pid),
   };
 }
 
@@ -232,8 +87,7 @@ function sameStartTime(
   right: ProcessStartTime
 ): boolean {
   return (
-    left.seconds === right.seconds &&
-    left.microseconds === right.microseconds
+    left.seconds === right.seconds && left.microseconds === right.microseconds
   );
 }
 
@@ -282,17 +136,16 @@ async function validateAppSnapshot(
 
   let executablePath: string;
   try {
-    executablePath = dependencies.canonicalizePath(
-      snapshot.executablePath
-    );
+    executablePath = dependencies.canonicalizePath(snapshot.executablePath);
   } catch {
     return undefined;
   }
-  const bundlePath = bundleIdToMatch === SPOTIFY_BUNDLE_ID
-    ? (executablePath.endsWith(".app/Contents/MacOS/Spotify")
-      ? executablePath.slice(0, -"/Contents/MacOS/Spotify".length)
-      : undefined)
-    : getLeagueBundlePath(executablePath);
+  const bundlePath =
+    bundleIdToMatch === SPOTIFY_BUNDLE_ID
+      ? executablePath.endsWith(".app/Contents/MacOS/Spotify")
+        ? executablePath.slice(0, -"/Contents/MacOS/Spotify".length)
+        : undefined
+      : getLeagueBundlePath(executablePath);
   if (!bundlePath) {
     return undefined;
   }
@@ -302,14 +155,8 @@ async function validateAppSnapshot(
   let bundleExecutable: string;
   try {
     [bundleId, bundleExecutable] = await Promise.all([
-      dependencies.readBundleValue(
-        plistPath,
-        "CFBundleIdentifier"
-      ),
-      dependencies.readBundleValue(
-        plistPath,
-        "CFBundleExecutable"
-      ),
+      dependencies.readBundleValue(plistPath, "CFBundleIdentifier"),
+      dependencies.readBundleValue(plistPath, "CFBundleExecutable"),
     ]);
   } catch {
     return undefined;
@@ -342,16 +189,13 @@ async function validateAppSnapshot(
 }
 
 export async function resolveLeagueGameProcesses(
-  dependencies: LeagueProcessDependencies =
-    createDefaultLeagueProcessDependencies()
+  dependencies: LeagueProcessDependencies = createDefaultLeagueProcessDependencies()
 ): Promise<LeagueGameProcessIdentity[]> {
   return (
     await Promise.all(
       dependencies.processSource
         .list()
-        .map((snapshot) =>
-          validateAppSnapshot(snapshot, dependencies)
-        )
+        .map((snapshot) => validateAppSnapshot(snapshot, dependencies))
     )
   ).filter(
     (candidate): candidate is LeagueGameProcessIdentity =>
@@ -362,8 +206,7 @@ export async function resolveLeagueGameProcesses(
 export function signalLeagueGameProcess(
   identity: LeagueGameProcessIdentity,
   signal: NodeJS.Signals,
-  dependencies: LeagueProcessDependencies =
-    createDefaultLeagueProcessDependencies()
+  dependencies: LeagueProcessDependencies = createDefaultLeagueProcessDependencies()
 ): boolean {
   const current = dependencies.processSource.get(identity.pid);
   let currentExecutablePath: string | undefined;
@@ -409,9 +252,9 @@ function isLeagueGameProcessRunning(
   }
   return Boolean(
     current &&
-      current.uid === identity.uid &&
-      currentExecutablePath === identity.executablePath &&
-      sameStartTime(current.startTime, identity.startTime)
+    current.uid === identity.uid &&
+    currentExecutablePath === identity.executablePath &&
+    sameStartTime(current.startTime, identity.startTime)
   );
 }
 
@@ -435,8 +278,7 @@ async function waitForLeagueGameProcessExit(
 }
 
 export async function terminateLeagueGameProcesses(
-  dependencies: LeagueProcessDependencies =
-    createDefaultLeagueProcessDependencies(),
+  dependencies: LeagueProcessDependencies = createDefaultLeagueProcessDependencies(),
   options: LeagueGameTerminationOptions = {}
 ): Promise<void> {
   await terminateVerifiedProcesses(
@@ -449,18 +291,20 @@ export async function terminateLeagueGameProcesses(
 
 /** Same-user native termination; no AppleScript/TCC or name-only pkill. */
 export async function terminateSpotifyProcesses(
-  dependencies: LeagueProcessDependencies =
-    createDefaultLeagueProcessDependencies(),
+  dependencies: LeagueProcessDependencies = createDefaultLeagueProcessDependencies(),
   options: LeagueGameTerminationOptions = {}
 ): Promise<void> {
   const candidates = await Promise.all(
-    dependencies.processSource.list().map((snapshot) =>
-      validateAppSnapshot(snapshot, dependencies, SPOTIFY_BUNDLE_ID)
-    )
+    dependencies.processSource
+      .list()
+      .map((snapshot) =>
+        validateAppSnapshot(snapshot, dependencies, SPOTIFY_BUNDLE_ID)
+      )
   );
   await terminateVerifiedProcesses(
-    candidates.filter((candidate): candidate is LeagueGameProcessIdentity =>
-      candidate !== undefined
+    candidates.filter(
+      (candidate): candidate is LeagueGameProcessIdentity =>
+        candidate !== undefined
     ),
     dependencies,
     options,

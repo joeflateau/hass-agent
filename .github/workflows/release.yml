@@ -1,7 +1,7 @@
 name: Build and Release
 
 env:
-  NODE_VERSION: 26.7.0
+  NODE_VERSION: 22.23.5
 
 on:
   push:
@@ -45,6 +45,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Build native runtime for native tests
+        run: npm run build:native
+
       - name: Run tests
         run: npm test
 
@@ -77,6 +80,7 @@ jobs:
           echo "=== Runtime smoke test ==="
           ./hass-agent --help
           ./hass-agent media-runtime-check
+          ./hass-agent native-runtime-check
 
       - name: Prepare install script
         run: |

@@ -7,16 +7,21 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "dev": "node --experimental-ffi --no-warnings --import tsx index.ts",
+    "dev": "node --no-warnings --import tsx index.ts",
     "build": "node scripts/build-sea.mjs",
     "start": "./hass-agent",
     "test": "npm run ensure-data-dragon && npm run test:raw",
-    "test:raw": "NODE_OPTIONS='--experimental-ffi --no-warnings' vitest run",
-    "test:watch": "NODE_OPTIONS='--experimental-ffi --no-warnings' vitest",
+    "test:raw": "NODE_OPTIONS='--no-warnings' vitest run",
+    "test:watch": "NODE_OPTIONS='--no-warnings' vitest",
     "typecheck": "tsc --noEmit",
     "ensure-data-dragon": "tsx scripts/ensure-data-dragon.ts",
     "update-data-dragon": "./hass-agent update-data-dragon",
-    "release": "scripts/tag-release.sh ${RELEASE_TYPE:-patch}"
+    "release": "scripts/tag-release.sh ${RELEASE_TYPE:-patch}",
+    "build:native": "bash scripts/build-native-runtime.sh",
+    "lint:fix": "node scripts/check-files.mjs lint fix",
+    "lint:check": "node scripts/check-files.mjs lint check",
+    "format:fix": "node scripts/check-files.mjs format fix",
+    "format:check": "node scripts/check-files.mjs format check"
   },
   "keywords": [
     "home-assistant",
@@ -29,12 +34,15 @@
   "author": "",
   "license": "MIT",
   "devDependencies": {
-    "@types/node": "^26.3.0",
+    "@types/node": "^22.19.0",
     "@types/winston": "^2.4.4",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.12",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.11",
+    "postject": "1.0.0-alpha.6",
+    "@biomejs/biome": "2.3.8",
+    "prettier": "3.7.4"
   },
   "dependencies": {
     "mqtt": "^5.14.0",
@@ -43,7 +51,7 @@
     "zod": "^4.0.14"
   },
   "engines": {
-    "node": "26.7.0"
+    "node": "22.23.5"
   },
   "os": [
     "darwin"

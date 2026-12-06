@@ -7,7 +7,7 @@ This is a TypeScript/Node.js project that creates a macOS system agent for Home 
 ## Project Overview
 
 - **Purpose**: Monitor macOS power and battery status and send data to Home Assistant via MQTT
-- **Runtime**: Node.js 26.7.0 with TypeScript
+- **Runtime**: Node.js 22.23.5 with TypeScript
 - **Target Platform**: macOS only
 - **Communication**: MQTT with Home Assistant Auto Discovery
 - **Build Target**: Signed Node.js Single Executable Application (SEA)
@@ -23,7 +23,7 @@ This is a TypeScript/Node.js project that creates a macOS system agent for Home 
 ## Technical Constraints
 
 - Lock Screen must continue to call `SACLockScreenImmediate` from macOS
-  `login.framework` through `node:ffi`; do not replace it with AppleScript or
+  `login.framework` through the bundled N-API bridge; do not replace it with AppleScript or
   Accessibility automation.
 - Other macOS integration uses allowlisted native commands (`pmset`, `system_profiler`)
 - MQTT client must be compatible with Home Assistant discovery format

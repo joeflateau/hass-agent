@@ -1,0 +1,12 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.3.8/schema.json",
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "recommended": false,
+      "correctness": { "noUnreachable": "error", "noUnsafeFinally": "error" },
+      "suspicious": { "noDoubleEquals": "error", "noDuplicateCase": "error" }
+    }
+  },
+  "assist": { "enabled": false }
+}

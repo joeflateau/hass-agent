@@ -5,7 +5,7 @@
  * shell. This keeps MQTT payloads from becoming an arbitrary command surface.
  */
 
-import { dlopen } from "node:ffi";
+import { nativeBridge } from "./native-runtime.ts";
 import { spawn } from "child_process";
 import type { MqttCommandDefinition } from "./mqtt-emitter.ts";
 import {
@@ -24,13 +24,6 @@ export const LOGIN_FRAMEWORK_PATH =
   "/System/Library/PrivateFrameworks/login.framework/Versions/Current/login";
 export const OPEN_APPLICATION_PATH = "/usr/bin/open";
 export const FINDER_BUNDLE_ID = "com.apple.finder";
-const LOGIN_FRAMEWORK_SYMBOLS = {
-  SACLockScreenImmediate: {
-    arguments: [],
-    return: "i32",
-  },
-} as const;
-
 export type ProcessRunner = (
   executable: string,
   args: readonly string[]
@@ -77,28 +70,14 @@ export async function runProcess(
 }
 
 function callNativeLockScreen(): void {
-  const { lib, functions } = dlopen(
-    LOGIN_FRAMEWORK_PATH,
-    LOGIN_FRAMEWORK_SYMBOLS
-  );
-
-  try {
-    const result = functions.SACLockScreenImmediate();
-    if (result !== 0) {
-      throw new Error(`SACLockScreenImmediate failed with code ${result}`);
-    }
-  } finally {
-    lib.close();
-  }
+  nativeBridge().lockScreen();
 }
 
 export async function lockScreen(
   runner: ProcessRunner = runProcess,
-  releaseDisplayCapture: DisplayCaptureReleaser =
-    releaseCapturedDisplayForLock,
+  releaseDisplayCapture: DisplayCaptureReleaser = releaseCapturedDisplayForLock,
   nativeScreenLocker: NativeScreenLocker = callNativeLockScreen,
-  terminateLeagueProcesses: LeagueProcessTerminator =
-    terminateLeagueGameProcesses,
+  terminateLeagueProcesses: LeagueProcessTerminator = terminateLeagueGameProcesses,
   terminateSpotify: LeagueProcessTerminator = terminateSpotifyProcesses
 ): Promise<void> {
   await terminateSpotify();
@@ -116,8 +95,7 @@ export async function lockScreen(
  * invoking it (which would lock the test runner).
  */
 export function verifyLockScreenSupport(): void {
-  const { lib } = dlopen(LOGIN_FRAMEWORK_PATH, LOGIN_FRAMEWORK_SYMBOLS);
-  lib.close();
+  nativeBridge().verifySupport();
   verifyDisplayCaptureSupport();
 }
 

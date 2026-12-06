@@ -1,18 +1,7 @@
-import { dlopen } from "node:ffi";
+import { nativeBridge } from "./native-runtime.ts";
 
 export const CORE_GRAPHICS_FRAMEWORK_PATH =
   "/System/Library/Frameworks/CoreGraphics.framework/Versions/Current/CoreGraphics";
-
-const CORE_GRAPHICS_SYMBOLS = {
-  CGGetOnlineDisplayList: {
-    arguments: ["u32", "buffer", "buffer"],
-    return: "i32",
-  },
-  CGDisplayIsCaptured: {
-    arguments: ["u32"],
-    return: "i32",
-  },
-} as const;
 
 export const DISPLAY_CAPTURE_RELEASE_TIMEOUT_MS = 5_000;
 export const DISPLAY_CAPTURE_POLL_INTERVAL_MS = 50;
@@ -62,11 +51,24 @@ function throwForCoreGraphicsError(operation: string, result: number): void {
   }
 }
 
-const loadCoreGraphics: CoreGraphicsLoader = () =>
-  dlopen(
-    CORE_GRAPHICS_FRAMEWORK_PATH,
-    CORE_GRAPHICS_SYMBOLS
-  ) as unknown as CoreGraphicsLibrary;
+const loadCoreGraphics: CoreGraphicsLoader = () => {
+  const native = nativeBridge();
+  return {
+    lib: { close() {} },
+    functions: {
+      CGGetOnlineDisplayList(maxDisplays, onlineDisplays, displayCount) {
+        const displays = native.onlineDisplays();
+        displayCount[0] = onlineDisplays
+          ? Math.min(maxDisplays, displays.length)
+          : displays.length;
+        if (onlineDisplays) onlineDisplays.set(displays.slice(0, maxDisplays));
+        return 0;
+      },
+      CGDisplayIsCaptured: (display) =>
+        Number(native.isDisplayCaptured(display)),
+    },
+  };
+};
 
 /**
  * Returns whether any online display is exclusively captured by an
@@ -93,11 +95,7 @@ export function isAnyDisplayCaptured(
     const displays = new Uint32Array(onlineDisplayCount);
     throwForCoreGraphicsError(
       "CGGetOnlineDisplayList(displays)",
-      functions.CGGetOnlineDisplayList(
-        displays.length,
-        displays,
-        displayCount
-      )
+      functions.CGGetOnlineDisplayList(displays.length, displays, displayCount)
     );
 
     const returnedDisplayCount = Math.min(
@@ -160,10 +158,7 @@ export async function releaseCapturedDisplayForLock(
     }
   }
 
-  throw new DisplayCaptureReleaseTimeoutError(
-    timeoutMs,
-    requestDescription
-  );
+  throw new DisplayCaptureReleaseTimeoutError(timeoutMs, requestDescription);
 }
 
 /** Resolve the capture-query symbols without capturing or changing a display. */
