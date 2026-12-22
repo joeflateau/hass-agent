@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { signingRequirement } from "./signing.mjs";
 export const profiles = JSON.parse(
   readFileSync(new URL("../runtime-profiles.json", import.meta.url), "utf8")
 );
@@ -37,6 +38,10 @@ export function prepareInstaller(template, repository, version) {
     .replace(
       'LEGACY_ARCHIVE_SUFFIX="__LEGACY_ARCHIVE_SUFFIX__"',
       `LEGACY_ARCHIVE_SUFFIX="${profiles.legacy.archiveSuffix}"`
+    )
+    .replace(
+      "SIGNING_REQUIREMENT='__SIGNING_REQUIREMENT__'",
+      `SIGNING_REQUIREMENT='${signingRequirement()}'`
     );
 }
 if (

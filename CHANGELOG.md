@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Releases are signed with a Developer ID certificate under one fixed identity, so
+  macOS permissions carry over between updates. The installer refuses anything
+  signed otherwise. See [docs/signing.md](docs/signing.md).
 - Home Assistant **Automatic Upgrades** configuration switch that shows the
   effective per-device setting and safely persists ON/OFF changes.
 - Home Assistant **Upgrade Check Interval** configuration number that controls

@@ -6,6 +6,9 @@ on:
       version:
         default: development
         type: string
+      signed:
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -16,6 +19,7 @@ jobs:
     env:
       VERSION: ${{ inputs.version }}
       RELEASE_VERSION: ${{ inputs.version }}
+      REQUIRE_SIGNING: ${{ inputs.signed }}
     steps:
       - uses: actions/checkout@v4
       - name: Read default LTS pin

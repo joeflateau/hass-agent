@@ -13,6 +13,7 @@ RELEASE_VERSION="__VERSION__" # Will be replaced during release
 STANDARD_MACOS_MIN="__STANDARD_MACOS_MIN__"
 LEGACY_MACOS_MIN="__LEGACY_MACOS_MIN__"
 LEGACY_ARCHIVE_SUFFIX="__LEGACY_ARCHIVE_SUFFIX__"
+SIGNING_REQUIREMENT='__SIGNING_REQUIREMENT__'
 
 # Error if placeholders were not replaced during build process
 if [[ "$REPO" == "__GITHUB_REPOSITORY__" ]]; then
@@ -22,6 +23,11 @@ fi
 
 if [[ "$RELEASE_VERSION" == "__VERSION__" ]]; then
   echo "❌ Error: Version placeholder was not replaced during build process"
+  exit 1
+fi
+
+if [[ "$SIGNING_REQUIREMENT" == "__SIGNING_REQUIREMENT__" ]]; then
+  echo "❌ Error: Signing placeholder was not replaced during build process"
   exit 1
 fi
 
@@ -193,7 +199,8 @@ NEXT_BINARY="$INSTALL_DIR/.hass-agent.install.$$"
 trap 'rm -f "$NEXT_BINARY"' EXIT
 cp hass-agent "$NEXT_BINARY"
 chmod +x "$NEXT_BINARY"
-codesign --verify --strict "$NEXT_BINARY"
+# Same program and team as every other release, so macOS keeps its permissions.
+codesign --verify --strict -R "=$SIGNING_REQUIREMENT" "$NEXT_BINARY"
 "$NEXT_BINARY" native-runtime-check
 "$NEXT_BINARY" media-runtime-check
 if [[ -f "$INSTALL_DIR/hass-agent" ]]; then

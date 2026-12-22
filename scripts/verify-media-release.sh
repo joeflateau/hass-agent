@@ -13,6 +13,9 @@ for PROFILE in standard legacy; do
     tar -xzf "$ROOT/hass-agent-$RELEASE_VERSION-macos$PROFILE_SUFFIX$SUFFIX.tar.gz" -C "$DEST"
     test -s "$DEST/THIRD-PARTY-NOTICES.md"
     test -s "$DEST/media/README.md"
+    if [[ "${REQUIRE_SIGNING:-false}" == true ]]; then
+      bash scripts/verify-signature.sh "$DEST/hass-agent"
+    fi
     MACOS_MAX_DEPLOYMENT="$MINIMUM_MACOS" node scripts/macos-compatibility.mjs "$DEST/hass-agent"
     # Both runtime profiles execute on the current runner's native architecture.
     if [[ -z "$SUFFIX" || "$(uname -m)" == "${SUFFIX#-}" || ("$SUFFIX" == '-x64' && "$(uname -m)" == x86_64) ]]; then
