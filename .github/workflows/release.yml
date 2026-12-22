@@ -23,12 +23,15 @@ jobs:
     with:
       profile: ${{ matrix.profile }}
       version: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      signed: true
+    secrets: inherit
 
   package:
     needs: build
     uses: ./.github/workflows/macos-package.yml
     with:
       version: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      signed: true
 
   build-and-release:
     needs: package
@@ -49,6 +52,7 @@ jobs:
       - name: Verify copied archives and both embedded runtimes
         env:
           RELEASE_VERSION: ${{ env.VERSION }}
+          REQUIRE_SIGNING: true
         run: bash scripts/verify-media-release.sh
       - name: Create tag for manual release
         if: github.event_name == 'workflow_dispatch'

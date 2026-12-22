@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { prepareInstaller } from "./scripts/runtime-profile.mjs";
+import { signingRequirement } from "./scripts/signing.mjs";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -89,7 +90,7 @@ printf '%s\\n' "$1" >> "$TEST_TRACE"
   );
   mock(
     "codesign",
-    `echo codesign >> "$TEST_TRACE"; [[ "$FAILURE" != codesign ]]`
+    `echo codesign >> "$TEST_TRACE"; printf '%s|' "$@" >> "$TEST_ROOT/codesign-args"; [[ "$FAILURE" != codesign ]]`
   );
   mock(
     "launchctl",
@@ -131,6 +132,9 @@ printf '%s\\n' "$1" >> "$TEST_TRACE"
     }
   );
   return {
+    codesignArgs: existsSync(join(root, "codesign-args"))
+      ? readFileSync(join(root, "codesign-args"), "utf8")
+      : "",
     result,
     bin,
     config,
@@ -182,6 +186,11 @@ describe("staged installer runtime preflight", () => {
     expect(existsSync(plist)).toBe(false);
     expect(readdirSync(bin)).toEqual([]);
     expect(events).toEqual(["codesign", "native-runtime-check"]);
+  });
+  it("only accepts the program and team that every release is signed as", () => {
+    const { codesignArgs } = install();
+    expect(codesignArgs).toMatch(/^--verify\|--strict\|-R\|=/);
+    expect(codesignArgs).toContain(`|=${signingRequirement()}|`);
   });
   it("requires both staged probes before replacing binary/config/service, preserving rollback and .env", () => {
     const { result, bin, config, plist, candidate, events } = install();

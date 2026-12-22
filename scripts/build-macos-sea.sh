@@ -33,11 +33,11 @@ for ARCH in arm64 x64; do
     --executable "$BUILD_DIR/node-v${NODE_VERSION}-darwin-${ARCH}/bin/node" \
     --output "${BINARY_BASE}-${ARCH}"
   chmod +x "${BINARY_BASE}-${ARCH}"
-  codesign --force --sign - "${BINARY_BASE}-${ARCH}"
+  bash scripts/sign-macos.sh "${BINARY_BASE}-${ARCH}"
 done
 
 lipo -create -output "$BINARY_BASE" "${BINARY_BASE}-arm64" "${BINARY_BASE}-x64"
 chmod +x "$BINARY_BASE"
-codesign --force --sign - "$BINARY_BASE"
+bash scripts/sign-macos.sh "$BINARY_BASE"
 
 MACOS_MAX_DEPLOYMENT="$MINIMUM_MACOS" node scripts/macos-compatibility.mjs "$BINARY_BASE" "${BINARY_BASE}-arm64" "${BINARY_BASE}-x64"

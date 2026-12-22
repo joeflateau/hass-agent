@@ -9,6 +9,10 @@ on:
       version:
         default: development
         type: string
+      signed:
+        description: Sign with the Developer ID certificate. Releases only.
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -16,7 +20,9 @@ permissions:
 jobs:
   build:
     runs-on: macos-latest
+    environment: ${{ inputs.signed && 'release-signing' || '' }}
     env:
+      REQUIRE_SIGNING: ${{ inputs.signed }}
       BUILD_PROFILE: ${{ inputs.profile }}
       VERSION: ${{ inputs.version }}
     steps:
@@ -40,6 +46,26 @@ jobs:
         run: npm run build:native
       - run: npm test
       - run: npm run typecheck
+      - name: Load signing certificate into a temporary keychain
+        if: inputs.signed
+        env:
+          P12_BASE64: ${{ secrets.MAC_DEVELOPER_ID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.MAC_DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          test -n "$P12_BASE64" && test -n "$P12_PASSWORD"
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/developer-id.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$keychain" | grep -q "Developer ID Application"
+          echo "SIGN_IDENTITY=Developer ID Application" >> "$GITHUB_ENV"
       - name: Build signed architecture-specific and universal SEAs
         run: bash scripts/build-macos-sea.sh
       - name: Verify signatures, architecture and runtime probes
@@ -54,6 +80,11 @@ jobs:
           "./$BINARY_BASE" --help
           "./$BINARY_BASE" media-runtime-check
           "./$BINARY_BASE" native-runtime-check
+      - name: Remove signing certificate
+        if: always() && inputs.signed
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/developer-id.p12"
       - uses: actions/upload-artifact@v4
         with:
           name: hass-agent-builds-${{ inputs.profile }}-${{ github.sha }}

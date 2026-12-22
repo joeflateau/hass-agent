@@ -10,6 +10,8 @@ project conventions.
 - Preserve the allowlisted MQTT command surface and native process identity
   revalidation before every signal. Never test actual lock or termination on a
   user's desktop without explicit authorization.
+- [docs/signing.md](docs/signing.md) owns release signing. Changing the identifier or
+  team in `signing.json` makes every user grant macOS permissions again.
 - Use the latest-LTS standard Node pin in `.tool-versions`.
   [`runtime-profiles.json`](runtime-profiles.json) owns runtime versions, OS floors
   and names; `BUILD_PROFILE=legacy` selects the additional compatibility build,
