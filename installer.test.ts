@@ -10,9 +10,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { prepareInstaller } from "./scripts/runtime-profile.mjs";
 import { signingRequirement } from "./scripts/signing.mjs";
+
+// Must outlast the 10 s limit on each installer run, or a busy Mac fails first.
+vi.setConfig({ testTimeout: 15_000 });
 
 const roots: string[] = [];
 afterEach(() => {
