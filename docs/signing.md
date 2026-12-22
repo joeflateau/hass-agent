@@ -35,8 +35,23 @@ Releases are not notarized and do not use the hardened runtime. The installer
 downloads with `curl`, which does not mark files as quarantined, so macOS does not
 ask for notarization. A copy downloaded with a browser may still be blocked.
 
-## Proving it
+## Proof
 
-Unit tests cannot show what macOS remembers. Before relying on this, sign two
-different builds, install the first, allow it under Accessibility, replace it with
-the second the way the installer does, and check that it is still allowed.
+December 22, 2026, Mac mini, macOS 26.7.4. Two different builds of a small stand-in
+program were signed as rule 1 says, installed at one path with the installer's
+`mv -f`, and started by `launchd`, as HASS Agent is. Joe allowed the first one.
+
+| Installed build                                      | Accessibility     |
+| ---------------------------------------------------- | ----------------- |
+| Signed build A, before being allowed                 | not allowed       |
+| Signed build A, after Joe allowed it                 | allowed           |
+| Replaced by signed build B                           | **still allowed** |
+| Replaced by an ad-hoc build with the same identifier | not allowed       |
+| Signed build B, then A again                         | allowed           |
+
+A separate helper program that the stand-in started had the same answer every time,
+so a helper started by HASS Agent uses HASS Agent's permission.
+
+Not yet shown: a real release signed on GitHub, and a real HASS Agent update. The
+test builds were signed with the same certificate by a different tool (`rcodesign`),
+without a timestamp. Apple's `codesign` accepted them against rule 1.
